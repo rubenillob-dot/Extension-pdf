@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AutoPDF2MD</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="AutoPDF2MD" class="logo">
+        <div>
+          <h1>AutoPDF2MD</h1>
+          <p class="subtitle">Gemini 2.5 Flash · PDF → Markdown</p>
+        </div>
+      </div>
+
+      <label class="switch" title="Activar o pausar análisis automático">
+        <input type="checkbox" id="toggleEnabled" checked>
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <div id="modeBanner" class="mode-banner mode-on">
+      <span class="dot"></span>
+      <span id="modeText">Análisis automático ACTIVADO</span>
+    </div>
+
+    <form id="settingsForm" class="form">
+      <div class="field">
+        <label for="apiKey">Gemini API Key</label>
+        <div class="input-group">
+          <input
+            type="password"
+            id="apiKey"
+            placeholder="AIzaSy..."
+            autocomplete="off"
+            spellcheck="false"
+          >
+          <button
+            type="button"
+            id="toggleVisibility"
+            class="icon-btn"
+            title="Mostrar u ocultar API Key"
+            aria-label="Mostrar u ocultar API Key"
+          >
+            Ver
+          </button>
+        </div>
+        <span class="hint">Se guarda localmente en tu navegador (<code>chrome.storage.local</code>).</span>
+      </div>
+
+      <div class="field">
+        <div class="label-row">
+          <label for="prompt">Prompt de resolución</label>
+          <button type="button" id="resetPrompt" class="link-btn">Restaurar</button>
+        </div>
+        <textarea
+          id="prompt"
+          rows="5"
+          placeholder="Instrucciones para Gemini..."
+        ></textarea>
+      </div>
+
+      <div class="actions">
+        <button type="submit" id="saveBtn" class="primary-btn">Guardar configuración</button>
+      </div>
+
+      <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+    </form>
+
+    <div id="lastRun" class="last-run hidden"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
