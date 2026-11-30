@@ -1,10 +1,16 @@
 const DEFAULT_PROMPT =
   'Analiza este PDF y resuelve todos los ejercicios o prácticas paso a paso en español, con código limpio y bien comentado si aplica, en formato Markdown bien estructurado';
 
-const GEMINI_MODEL = 'gemini-3.8-flash';
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const RETRYABLE_HTTP_STATUSES = new Set([429, 500, 502, 503, 504]);
+const RETRY_DELAYS_MS = [1500, 2500]; // Hasta 3 intentos para el modelo principal
 const MAX_INLINE_PDF_BYTES = 20 * 1024 * 1024; // 20 MB límite inline_data de Gemini
 const OK_BADGE_DURATION_MS = 4000;
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 // Set en memoria para evitar procesar dos veces el mismo downloadItem.id
 const processedDownloadIds = new Set();
@@ -262,28 +268,11 @@ async function resolveBaseFilename(downloadItem, response, targetUrl) {
   return sanitizeBaseName(candidateName);
 }
 
-// --- Llamada a la API de Gemini ---
+// --- Llamada a la API de Gemini (con reintentos y respaldo automático) ---
 
-async function analyzePdfWithGemini(base64Pdf, prompt, apiKey) {
-  const payload = {
-    contents: [
-      {
-        parts: [
-          {
-            text: prompt,
-          },
-          {
-            inline_data: {
-              mime_type: 'application/pdf',
-              data: base64Pdf,
-            },
-          },
-        ],
-      },
-    ],
-  };
-
-  const response = await fetch(GEMINI_ENDPOINT, {
+async function requestGeminiModel(model, payload, apiKey) {
+  const endpoint = `${GEMINI_API_BASE}/${model}:generateContent`;
+  const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -305,7 +294,9 @@ async function analyzePdfWithGemini(base64Pdf, prompt, apiKey) {
         errorDetail = `${response.status}: ${rawText.slice(0, 200)}`;
       }
     }
-    throw new Error(`Error en la API de Gemini (${errorDetail})`);
+    const err = new Error(`Error en la API de Gemini [${model}] (${errorDetail})`);
+    err.status = response.status;
+    throw err;
   }
 
   const data = await response.json();
@@ -331,6 +322,68 @@ async function analyzePdfWithGemini(base64Pdf, prompt, apiKey) {
   }
 
   return markdown;
+}
+
+async function analyzePdfWithGemini(base64Pdf, prompt, apiKey) {
+  const payload = {
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: prompt,
+          },
+          {
+            inline_data: {
+              mime_type: 'application/pdf',
+              data: base64Pdf,
+            },
+          },
+        ],
+      },
+    ],
+  };
+
+  let lastError = null;
+
+  for (let m = 0; m < GEMINI_MODELS.length; m++) {
+    const model = GEMINI_MODELS[m];
+    const maxAttempts = m === 0 ? RETRY_DELAYS_MS.length + 1 : 2;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const markdown = await requestGeminiModel(model, payload, apiKey);
+        return { markdown, model };
+      } catch (error) {
+        lastError = error;
+        const isRetryable = RETRYABLE_HTTP_STATUSES.has(error.status);
+
+        // Si el error no es temporal ni de modelo no disponible (ej. 401/403 API key inválida), fallar de inmediato
+        if (!isRetryable && error.status !== 404) {
+          throw error;
+        }
+
+        if (isRetryable && attempt < maxAttempts) {
+          const delayMs = RETRY_DELAYS_MS[attempt - 1] || 1500;
+          console.warn(
+            `[AutoPDF2MD] ${model} devolvió HTTP ${error.status} (intento ${attempt}/${maxAttempts}). Reintentando en ${delayMs}ms...`
+          );
+          await sleep(delayMs);
+          continue;
+        }
+
+        // Pasar al modelo de respaldo si hay otro disponible
+        if (m < GEMINI_MODELS.length - 1) {
+          console.warn(
+            `[AutoPDF2MD] ${model} no disponible (HTTP ${error.status}). Probando modelo de respaldo: ${GEMINI_MODELS[m + 1]}...`
+          );
+          break;
+        }
+      }
+    }
+  }
+
+  throw lastError || new Error('No se pudo obtener respuesta de la API de Gemini.');
 }
 
 // --- Flujo principal de procesamiento ---
@@ -420,8 +473,12 @@ async function handlePdfDownload(downloadItem) {
     // 3. Convertir a Base64 en bloques
     const base64Pdf = arrayBufferToBase64(arrayBuffer);
 
-    // 4. Enviar a Gemini 3.8 Flash
-    const markdown = await analyzePdfWithGemini(base64Pdf, prompt, apiKey);
+    // 4. Enviar a Gemini (con reintentos y respaldo automático ante picos 503)
+    const { markdown, model: usedModel } = await analyzePdfWithGemini(
+      base64Pdf,
+      prompt,
+      apiKey
+    );
 
     // 5. Resolver nombre de salida y descargar el archivo .md
     const baseName = await resolveBaseFilename(downloadItem, pdfResponse, targetUrl);
@@ -437,12 +494,12 @@ async function handlePdfDownload(downloadItem) {
 
     const elapsedSeconds = ((Date.now() - startedAt) / 1000).toFixed(1);
     console.log(
-      `[AutoPDF2MD] Completado en ${elapsedSeconds}s -> ${outputFilename}`
+      `[AutoPDF2MD] Completado en ${elapsedSeconds}s (${usedModel}) -> ${outputFilename}`
     );
 
     await saveLastStatus(
       'success',
-      `Descargado ${outputFilename} (${elapsedSeconds}s)`
+      `Descargado ${outputFilename} (${elapsedSeconds}s · ${usedModel})`
     );
 
     activeAnalyses = Math.max(0, activeAnalyses - 1);
