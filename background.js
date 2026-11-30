@@ -1,7 +1,7 @@
 const DEFAULT_PROMPT =
   'Analiza este PDF y resuelve todos los ejercicios o prácticas paso a paso en español, con código limpio y bien comentado si aplica, en formato Markdown bien estructurado';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-3.8-flash';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const MAX_INLINE_PDF_BYTES = 20 * 1024 * 1024; // 20 MB límite inline_data de Gemini
 const OK_BADGE_DURATION_MS = 4000;
@@ -420,7 +420,7 @@ async function handlePdfDownload(downloadItem) {
     // 3. Convertir a Base64 en bloques
     const base64Pdf = arrayBufferToBase64(arrayBuffer);
 
-    // 4. Enviar a Gemini 2.5 Flash
+    // 4. Enviar a Gemini 3.8 Flash
     const markdown = await analyzePdfWithGemini(base64Pdf, prompt, apiKey);
 
     // 5. Resolver nombre de salida y descargar el archivo .md

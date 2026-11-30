@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "AutoPDF2MD",
   "version": "1.0.0",
-  "description": "Detecta descargas de archivos PDF, los analiza automáticamente con Gemini 2.5 Flash y descarga la resolución en Markdown.",
+  "description": "Detecta descargas de archivos PDF, los analiza automáticamente con Gemini 3.8 Flash y descarga la resolución en Markdown.",
   "permissions": [
     "downloads",
     "storage"

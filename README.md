@@ -1,6 +1,6 @@
 # AutoPDF2MD
 
-Extensión de navegador (Manifest V3) que detecta automáticamente cualquier descarga de un archivo PDF, lo analiza al instante con **Gemini (`gemini-2.5-flash`)** y descarga automáticamente la resolución en formato Markdown (`<nombre_original>_resuelto.md`).
+Extensión de navegador (Manifest V3) que detecta automáticamente cualquier descarga de un archivo PDF, lo analiza al instante con **Gemini (`gemini-3.8-flash`)** y descarga automáticamente la resolución en formato Markdown (`<nombre_original>_resuelto.md`).
 
 ## Estructura del proyecto
 
